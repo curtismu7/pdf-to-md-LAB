@@ -59,6 +59,47 @@ export default function App() {
     } finally { setBusy(false); }
   };
 
+  const [copied, setCopied] = useState(false);
+
+  const onCopy = async () => {
+    if (!result) return;
+    await navigator.clipboard.writeText(result.markdown);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const onSave = async () => {
+    if (!result) return;
+    const suggested = file ? file.name.replace(/\.pdf$/i, "") + ".md" : "converted.md";
+    // File System Access API: lets the user pick folder + name. Fallback: plain download.
+    if (window.showSaveFilePicker) {
+      try {
+        const handle = await window.showSaveFilePicker({
+          suggestedName: suggested,
+          types: [{ description: "Markdown", accept: { "text/markdown": [".md"] } }],
+        });
+        const w = await handle.createWritable();
+        await w.write(result.markdown);
+        await w.close();
+        return;
+      } catch (e) {
+        if (e.name === "AbortError") return; // user cancelled the picker
+      }
+    }
+    const blob = new Blob([result.markdown], { type: "text/markdown" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = suggested;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const onReset = () => {
+    setFile(null); setResult(null); setError(""); setView("text");
+    if (inputRef.current) inputRef.current.value = "";
+  };
+
   return (
     <main>
       <header className="shell-bar">
@@ -88,7 +129,12 @@ export default function App() {
           onChange={(e) => pickFile(e.target.files?.[0])}
         />
         <label className="btn primary file-label" htmlFor="pdf-file">Choose PDF</label>
-        {file && <p data-testid="file-name">Selected: {file.name} ({Math.ceil(file.size / 1024)} KB)</p>}
+        {file && (
+          <span>
+            <p data-testid="file-name">Selected: {file.name} ({Math.ceil(file.size / 1024)} KB)</p>
+            <button type="button" data-testid="reset" onClick={onReset}>Start over</button>
+          </span>
+        )}
       </div>
       <button type="button" className="primary" data-testid="convert" disabled={!file || busy} onClick={onConvert}>
         {busy ? "Converting…" : "Convert to Markdown"}
@@ -100,7 +146,9 @@ export default function App() {
         <section data-testid="result-pane" aria-label="Result">
           <div className="result-head">
             <h2>Result</h2>
-            <div role="group" aria-label="Result view">
+            <div role="group" aria-label="Result actions">
+              <button type="button" data-testid="copy" onClick={onCopy}>{copied ? "Copied!" : "Copy"}</button>
+              <button type="button" data-testid="save" onClick={onSave}>Save</button>
               <button type="button" aria-pressed={view === "text"} data-testid="view-text" onClick={() => setView("text")}>Markdown</button>
               <button type="button" aria-pressed={view === "preview"} data-testid="view-preview" onClick={() => setView("preview")}>Preview</button>
             </div>
